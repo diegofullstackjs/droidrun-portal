@@ -31,6 +31,9 @@ class ConfigManager private constructor(private val context: Context) {
         private const val KEY_REVERSE_CONNECTION_SERVICE_KEY = "reverse_connection_service_key"
         private const val KEY_PRODUCTION_MODE = "production_mode"
         private const val KEY_INSTALL_AUTO_ACCEPT_ENABLED = "install_auto_accept_enabled"
+        private const val KEY_TELEGRAM_BOT_TOKEN = "telegram_bot_token"
+        private const val KEY_GEMINI_API_KEY = "gemini_api_key"
+        private const val KEY_TELEGRAM_BOT_ENABLED = "telegram_bot_enabled"
         private const val PREFIX_EVENT_ENABLED = "event_enabled_"
         private const val KEY_AUTH_TOKEN = "auth_token"
         private const val KEY_DEVICE_ID = "device_id"
@@ -238,6 +241,25 @@ class ConfigManager private constructor(private val context: Context) {
             sharedPrefs.edit { putBoolean(KEY_INSTALL_AUTO_ACCEPT_ENABLED, value) }
         }
 
+    var telegramBotToken: String
+        get() = sharedPrefs.getString(KEY_TELEGRAM_BOT_TOKEN, "") ?: ""
+        set(value) {
+            sharedPrefs.edit { putString(KEY_TELEGRAM_BOT_TOKEN, value) }
+        }
+
+    var geminiApiKey: String
+        get() = sharedPrefs.getString(KEY_GEMINI_API_KEY, "") ?: ""
+        set(value) {
+            sharedPrefs.edit { putString(KEY_GEMINI_API_KEY, value) }
+        }
+
+    var telegramBotEnabled: Boolean
+        get() = sharedPrefs.getBoolean(KEY_TELEGRAM_BOT_ENABLED, false)
+        set(value) {
+            sharedPrefs.edit { putBoolean(KEY_TELEGRAM_BOT_ENABLED, value) }
+            listeners.forEach { it.onTelegramBotEnabledChanged(value) }
+        }
+
     // Listener interface for configuration changes
     interface ConfigChangeListener {
         fun onOverlayVisibilityChanged(visible: Boolean)
@@ -250,6 +272,7 @@ class ConfigManager private constructor(private val context: Context) {
         fun onWebSocketPortChanged(port: Int) {}
 
         fun onProductionModeChanged(enabled: Boolean) {}
+        fun onTelegramBotEnabledChanged(enabled: Boolean) {}
     }
 
     private val listeners = mutableSetOf<ConfigChangeListener>()

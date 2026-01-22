@@ -47,6 +47,8 @@ dependencies {
     implementation(libs.material)
     implementation(libs.java.websocket)
     implementation(libs.webrtc)
+    implementation(libs.generativeai)
+    implementation(libs.okhttp)
     testImplementation(libs.junit)
     testImplementation(libs.json)
     testImplementation(libs.mockk)
