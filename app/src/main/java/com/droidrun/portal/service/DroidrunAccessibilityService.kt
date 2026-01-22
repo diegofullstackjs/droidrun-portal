@@ -73,8 +73,10 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
     // Servers
     // TODO Make nullable
     private lateinit var actionDispatcher: ActionDispatcher
+    private lateinit var apiHandler: ApiHandler
     private var socketServer: SocketServer? = null
     private var websocketServer: PortalWebSocketServer? = null
+    private var telegramBotService: com.droidrun.portal.ai.TelegramBotService? = null
 
     // Periodic update state
     private var isInitialized = false
@@ -102,7 +104,7 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
 
         // Initialize SocketServer with ApiHandler
         val stateRepo = StateRepository(this)
-        val apiHandler = ApiHandler(
+        apiHandler = ApiHandler(
             stateRepo,
             { DroidrunKeyboardIME.getInstance() },
             { packageManager },
@@ -151,6 +153,7 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
 
         startSocketServerIfEnabled()
         startWebSocketServerIfEnabled()
+        startTelegramBotIfEnabled()
 
         Log.d(TAG, "Accessibility service connected and configured")
     }
@@ -856,6 +859,14 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
         // Already handled in setOverlayOffset method
     }
 
+    override fun onTelegramBotEnabledChanged(enabled: Boolean) {
+        if (enabled) {
+            startTelegramBot()
+        } else {
+            stopTelegramBot()
+        }
+    }
+
     override fun onSocketServerEnabledChanged(enabled: Boolean) {
         if (enabled) {
             startSocketServer()
@@ -1078,6 +1089,7 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
         stopPeriodicUpdates()
         stopSocketServer()
         stopWebSocketServer()
+        stopTelegramBot()
     }
 
     override fun onDestroy() {
@@ -1085,6 +1097,7 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
         stopPeriodicUpdates()
         stopSocketServer()
         stopWebSocketServer()
+        stopTelegramBot()
 
         clearElementList()
         configManager.removeListener(this)

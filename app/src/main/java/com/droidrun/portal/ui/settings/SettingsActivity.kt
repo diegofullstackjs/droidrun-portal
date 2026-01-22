@@ -49,6 +49,7 @@ class SettingsActivity : AppCompatActivity() {
         setupServerSettings()
         setupWebSocketSettings()
         setupReverseConnectionSettings()
+        setupAiAgentSettings()
         setupPermissions()
         setupEventFilters()
 
@@ -116,6 +117,36 @@ class SettingsActivity : AppCompatActivity() {
                 } else {
                     binding.inputWsPort.error = "Invalid Port"
                 }
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    private fun setupAiAgentSettings() {
+        binding.switchTelegramBot.isChecked = configManager.telegramBotEnabled
+        binding.inputTelegramToken.setText(configManager.telegramBotToken)
+        binding.inputGeminiKey.setText(configManager.geminiApiKey)
+
+        binding.switchTelegramBot.setOnCheckedChangeListener { _, isChecked ->
+            configManager.telegramBotEnabled = isChecked
+        }
+
+        binding.inputTelegramToken.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_NEXT) {
+                configManager.telegramBotToken = v.text.toString()
+                if (actionId == EditorInfo.IME_ACTION_DONE) binding.inputTelegramToken.clearFocus()
+                true
+            } else {
+                false
+            }
+        }
+
+        binding.inputGeminiKey.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                configManager.geminiApiKey = v.text.toString()
+                binding.inputGeminiKey.clearFocus()
                 true
             } else {
                 false
