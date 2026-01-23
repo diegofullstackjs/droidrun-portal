@@ -29,6 +29,7 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.CompletableFuture
 import com.droidrun.portal.events.EventHub
 import com.droidrun.portal.events.PortalWebSocketServer
+import com.droidrun.portal.ai.TelegramBotService
 
 @SuppressLint("AccessibilityPolicy")
 class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.ConfigChangeListener {
@@ -75,6 +76,7 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
     private lateinit var actionDispatcher: ActionDispatcher
     private var socketServer: SocketServer? = null
     private var websocketServer: PortalWebSocketServer? = null
+    private var telegramBotService: TelegramBotService? = null
 
     // Periodic update state
     private var isInitialized = false
@@ -118,6 +120,7 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
 
         actionDispatcher = ActionDispatcher(apiHandler)
         socketServer = SocketServer(apiHandler, configManager, actionDispatcher)
+        telegramBotService = TelegramBotService(configManager, apiHandler, actionDispatcher)
 
         isInitialized = true
     }
@@ -151,6 +154,7 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
 
         startSocketServerIfEnabled()
         startWebSocketServerIfEnabled()
+        startTelegramBotIfEnabled()
 
         Log.d(TAG, "Accessibility service connected and configured")
     }
@@ -899,6 +903,28 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
         }
     }
 
+    override fun onTelegramBotEnabledChanged(enabled: Boolean) {
+        if (enabled) {
+            startTelegramBot()
+        } else {
+            stopTelegramBot()
+        }
+    }
+
+    private fun startTelegramBotIfEnabled() {
+        if (configManager.telegramBotEnabled) {
+            startTelegramBot()
+        }
+    }
+
+    private fun startTelegramBot() {
+        telegramBotService?.start()
+    }
+
+    private fun stopTelegramBot() {
+        telegramBotService?.stop()
+    }
+
     fun updateSocketServerPort(port: Int): Boolean {
         if (port !in 1..65535) {
             Log.e(TAG, "Invalid port: $port")
@@ -1078,6 +1104,7 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
         stopPeriodicUpdates()
         stopSocketServer()
         stopWebSocketServer()
+        stopTelegramBot()
     }
 
     override fun onDestroy() {
@@ -1085,6 +1112,7 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
         stopPeriodicUpdates()
         stopSocketServer()
         stopWebSocketServer()
+        stopTelegramBot()
 
         clearElementList()
         configManager.removeListener(this)
