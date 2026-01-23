@@ -49,6 +49,7 @@ class SettingsActivity : AppCompatActivity() {
         setupServerSettings()
         setupWebSocketSettings()
         setupReverseConnectionSettings()
+        setupAIAgentSettings()
         setupPermissions()
         setupEventFilters()
 
@@ -187,6 +188,49 @@ class SettingsActivity : AppCompatActivity() {
         binding.switchInstallAutoAccept.isChecked = configManager.installAutoAcceptEnabled
         binding.switchInstallAutoAccept.setOnCheckedChangeListener { _, isChecked ->
             configManager.installAutoAcceptEnabled = isChecked
+        }
+    }
+
+    private fun setupAIAgentSettings() {
+        binding.switchTelegramBotEnabled.isChecked = configManager.telegramBotEnabled
+        binding.inputTelegramBotToken.setText(configManager.telegramBotToken)
+        binding.inputGeminiApiKey.setText(configManager.geminiApiKey)
+
+        binding.switchTelegramBotEnabled.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked) {
+                val token = binding.inputTelegramBotToken.text.toString()
+                val apiKey = binding.inputGeminiApiKey.text.toString()
+
+                if (token.isBlank() || apiKey.isBlank()) {
+                    android.widget.Toast.makeText(this, "Both tokens are required", android.widget.Toast.LENGTH_SHORT).show()
+                    binding.switchTelegramBotEnabled.isChecked = false
+                    return@setOnCheckedChangeListener
+                }
+
+                configManager.telegramBotToken = token
+                configManager.geminiApiKey = apiKey
+            }
+            configManager.telegramBotEnabled = isChecked
+        }
+
+        binding.inputTelegramBotToken.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                configManager.telegramBotToken = v.text.toString()
+                binding.inputTelegramBotToken.clearFocus()
+                true
+            } else {
+                false
+            }
+        }
+
+        binding.inputGeminiApiKey.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                configManager.geminiApiKey = v.text.toString()
+                binding.inputGeminiApiKey.clearFocus()
+                true
+            } else {
+                false
+            }
         }
     }
 
