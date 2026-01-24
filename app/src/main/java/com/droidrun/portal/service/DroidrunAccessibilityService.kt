@@ -75,6 +75,7 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
     private lateinit var actionDispatcher: ActionDispatcher
     private var socketServer: SocketServer? = null
     private var websocketServer: PortalWebSocketServer? = null
+    private var telegramBotService: TelegramBotService? = null
 
     // Periodic update state
     private var isInitialized = false
@@ -118,6 +119,7 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
 
         actionDispatcher = ActionDispatcher(apiHandler)
         socketServer = SocketServer(apiHandler, configManager, actionDispatcher)
+        telegramBotService = TelegramBotService(this, configManager)
 
         isInitialized = true
     }
@@ -151,6 +153,7 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
 
         startSocketServerIfEnabled()
         startWebSocketServerIfEnabled()
+        telegramBotService?.start()
 
         Log.d(TAG, "Accessibility service connected and configured")
     }
@@ -1078,6 +1081,7 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
         stopPeriodicUpdates()
         stopSocketServer()
         stopWebSocketServer()
+        telegramBotService?.stop()
     }
 
     override fun onDestroy() {
@@ -1085,6 +1089,7 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
         stopPeriodicUpdates()
         stopSocketServer()
         stopWebSocketServer()
+        telegramBotService?.stop()
 
         clearElementList()
         configManager.removeListener(this)

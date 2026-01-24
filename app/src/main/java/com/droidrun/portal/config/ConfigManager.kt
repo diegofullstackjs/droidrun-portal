@@ -36,6 +36,9 @@ class ConfigManager private constructor(private val context: Context) {
         private const val KEY_DEVICE_ID = "device_id"
         private const val DEVICE_ID_PLACEHOLDER = "{deviceId}"
 
+        private const val KEY_TELEGRAM_BOT_TOKEN = "telegram_bot_token"
+        private const val KEY_GEMINI_API_KEY = "gemini_api_key"
+
         private const val DEFAULT_OFFSET = 0
         private const val DEFAULT_SOCKET_PORT = 8080
         private const val DEFAULT_WEBSOCKET_PORT = 8081
@@ -236,6 +239,19 @@ class ConfigManager private constructor(private val context: Context) {
         get() = sharedPrefs.getBoolean(KEY_INSTALL_AUTO_ACCEPT_ENABLED, false)
         set(value) {
             sharedPrefs.edit { putBoolean(KEY_INSTALL_AUTO_ACCEPT_ENABLED, value) }
+        }
+
+    // AI Agent Configuration
+    var telegramBotToken: String
+        get() = sharedPrefs.getString(KEY_TELEGRAM_BOT_TOKEN, "YOUR_TELEGRAM_BOT_TOKEN") ?: "YOUR_TELEGRAM_BOT_TOKEN"
+        set(value) {
+            sharedPrefs.edit { putString(KEY_TELEGRAM_BOT_TOKEN, value) }
+        }
+
+    var geminiApiKey: String
+        get() = sharedPrefs.getString(KEY_GEMINI_API_KEY, "YOUR_GEMINI_API_KEY") ?: "YOUR_GEMINI_API_KEY"
+        set(value) {
+            sharedPrefs.edit { putString(KEY_GEMINI_API_KEY, value) }
         }
 
     // Listener interface for configuration changes

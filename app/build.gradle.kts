@@ -52,4 +52,6 @@ dependencies {
     testImplementation(libs.mockk)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+    implementation(libs.google.generativeai)
+    implementation(libs.okhttp)
 }
