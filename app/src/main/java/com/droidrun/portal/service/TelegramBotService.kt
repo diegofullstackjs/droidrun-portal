@@ -8,6 +8,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
@@ -31,6 +32,7 @@ class TelegramBotService(
     private var job: Job? = null
     private var isRunning = false
     private var lastUpdateId = 0L
+    private var agentJob: Job? = null
 
     // Simple state to prevent handling multiple users at once for MVP
     private var isAgentBusy = false
@@ -115,17 +117,46 @@ class TelegramBotService(
 
         if (text.isEmpty()) return
 
+        when {
+            text.startsWith("/start") || text.startsWith("/help") -> {
+                val helpText = """
+                    🤖 Droidrun Autonomous Agent
+
+                    Send me any goal (e.g. "Reply to the last WhatsApp message") and I will try to execute it.
+
+                    Commands:
+                    /stop - Stop the current agent task
+                    /screenshot - Take a screenshot
+                    /help - Show this help
+                """.trimIndent()
+                sendMessage(chatId, helpText)
+                return
+            }
+            text.startsWith("/stop") -> {
+                if (isAgentBusy && agentJob?.isActive == true) {
+                    agentJob?.cancel()
+                    sendMessage(chatId, "🛑 Agent task stopped.")
+                } else {
+                    sendMessage(chatId, "No task is currently running.")
+                }
+                return
+            }
+            text.startsWith("/screenshot") -> {
+                sendScreenshot(chatId)
+                return
+            }
+        }
+
         if (isAgentBusy) {
-            sendMessage(chatId, "I am currently busy executing a task. Please wait.")
+            sendMessage(chatId, "⚠️ I am currently busy executing a task. Please wait or use /stop.")
             return
         }
 
-        sendMessage(chatId, "Received goal: $text. Starting autonomous agent...")
+        sendMessage(chatId, "🚀 Received goal: $text. Starting autonomous agent...")
         isAgentBusy = true
 
         // Launch a separate coroutine for the agent loop so we can continue polling if needed
-        // (Though in this simple logic, isAgentBusy blocks other requests anyway)
-        CoroutineScope(Dispatchers.IO).launch {
+        agentJob = CoroutineScope(Dispatchers.IO).launch {
             try {
                 runAgentLoop(chatId, text)
             } finally {
@@ -136,51 +167,58 @@ class TelegramBotService(
 
     private suspend fun runAgentLoop(chatId: Long, goal: String) {
         var stepCount = 0
-        val maxSteps = 20 // Safety limit
+        val maxSteps = 50 // Increased limit for continuous execution
 
-        while (stepCount < maxSteps) {
+        while (stepCount < maxSteps && kotlin.coroutines.coroutineContext.isActive) {
             stepCount++
 
             // Wait for UI to settle before taking state
-            // If it's the first step, maybe we don't need to wait?
-            // Better to wait if we just launched something.
             delay(ACTION_DELAY_MS)
 
-            val stateJson = try {
-                 val elements = withContext(Dispatchers.Main) {
-                     service.getVisibleElements()
-                 }
+            var stateJson: JSONObject? = null
+            var retryCount = 0
 
-                 // Convert elements to JSON for Gemini
-                 val elementsJson = org.json.JSONArray()
-                 elements.forEach { node ->
-                     val nodeJson = JSONObject()
-                     nodeJson.put("text", node.text)
-                     nodeJson.put("contentDescription", node.nodeInfo.contentDescription)
-                     nodeJson.put("className", node.className)
-                     nodeJson.put("bounds", "${node.rect.centerX()},${node.rect.centerY()} (w:${node.rect.width()}, h:${node.rect.height()})")
-                     nodeJson.put("rect", JSONObject().apply {
-                         put("left", node.rect.left)
-                         put("top", node.rect.top)
-                         put("right", node.rect.right)
-                         put("bottom", node.rect.bottom)
-                     })
-                     elementsJson.put(nodeJson)
-                 }
+            // Retry logic for state retrieval
+            while (stateJson == null && retryCount < 3 && kotlin.coroutines.coroutineContext.isActive) {
+                try {
+                    stateJson = withContext(Dispatchers.Main) {
+                        val elements = service.getVisibleElements()
 
-                 val root = JSONObject()
-                 root.put("elements", elementsJson)
+                        // Convert elements to JSON for Gemini
+                        val elementsJson = org.json.JSONArray()
+                        elements.forEach { node ->
+                            val nodeJson = JSONObject()
+                            nodeJson.put("text", node.text)
+                            nodeJson.put("contentDescription", node.nodeInfo.contentDescription)
+                            nodeJson.put("className", node.className)
+                            nodeJson.put("bounds", "${node.rect.centerX()},${node.rect.centerY()} (w:${node.rect.width()}, h:${node.rect.height()})")
+                            nodeJson.put("rect", JSONObject().apply {
+                                put("left", node.rect.left)
+                                put("top", node.rect.top)
+                                put("right", node.rect.right)
+                                put("bottom", node.rect.bottom)
+                            })
+                            elementsJson.put(nodeJson)
+                        }
 
-                 val phoneState = withContext(Dispatchers.Main) {
-                     service.getPhoneState()
-                 }
-                 root.put("activity", phoneState.activityName)
-                 root.put("package", phoneState.packageName)
+                        val root = JSONObject()
+                        root.put("elements", elementsJson)
 
-                 root
-            } catch (e: Exception) {
-                Log.e(TAG, "Error getting state", e)
-                sendMessage(chatId, "Error reading screen state.")
+                        val phoneState = service.getPhoneState()
+                        root.put("activity", phoneState.activityName)
+                        root.put("package", phoneState.packageName)
+
+                        root
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Error getting state (attempt ${retryCount + 1})", e)
+                    retryCount++
+                    delay(1000)
+                }
+            }
+
+            if (stateJson == null) {
+                sendMessage(chatId, "⚠️ Error reading screen state after multiple attempts. Aborting.")
                 return
             }
 
@@ -235,6 +273,51 @@ class TelegramBotService(
             client.newCall(request).execute().close()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to send message", e)
+        }
+    }
+
+    private fun sendScreenshot(chatId: Long) {
+        val token = configManager.telegramBotToken
+        if (token.startsWith("YOUR_")) return
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val base64 = withContext(Dispatchers.Main) {
+                    val future = service.takeScreenshotBase64(hideOverlay = false)
+                    try {
+                        future.get(5, TimeUnit.SECONDS)
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+
+                if (base64 == null || base64.startsWith("error")) {
+                    sendMessage(chatId, "Failed to take screenshot.")
+                    return@launch
+                }
+
+                val imageBytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+
+                val requestBody = MultipartBody.Builder()
+                    .setType(MultipartBody.FORM)
+                    .addFormDataPart("chat_id", chatId.toString())
+                    .addFormDataPart(
+                        "photo",
+                        "screenshot.png",
+                        imageBytes.toRequestBody("image/png".toMediaType())
+                    )
+                    .build()
+
+                val request = Request.Builder()
+                    .url("https://api.telegram.org/bot$token/sendPhoto")
+                    .post(requestBody)
+                    .build()
+
+                client.newCall(request).execute().close()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to send screenshot", e)
+                sendMessage(chatId, "Failed to send screenshot: ${e.message}")
+            }
         }
     }
 }
