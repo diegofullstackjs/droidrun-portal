@@ -902,6 +902,12 @@ class DroidrunAccessibilityService : AccessibilityService(), ConfigManager.Confi
         }
     }
 
+    override fun onTelegramConfigChanged() {
+        Log.i(TAG, "Telegram config changed, restarting service...")
+        telegramBotService?.stop()
+        telegramBotService?.start()
+    }
+
     fun updateSocketServerPort(port: Int): Boolean {
         if (port !in 1..65535) {
             Log.e(TAG, "Invalid port: $port")

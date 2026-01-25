@@ -246,13 +246,21 @@ class ConfigManager private constructor(private val context: Context) {
     var telegramBotToken: String
         get() = sharedPrefs.getString(KEY_TELEGRAM_BOT_TOKEN, "YOUR_TELEGRAM_BOT_TOKEN") ?: "YOUR_TELEGRAM_BOT_TOKEN"
         set(value) {
-            sharedPrefs.edit { putString(KEY_TELEGRAM_BOT_TOKEN, value) }
+            val old = telegramBotToken
+            if (old != value) {
+                sharedPrefs.edit { putString(KEY_TELEGRAM_BOT_TOKEN, value) }
+                listeners.forEach { it.onTelegramConfigChanged() }
+            }
         }
 
     var telegramAllowedUserId: String
         get() = sharedPrefs.getString(KEY_TELEGRAM_ALLOWED_USER_ID, "") ?: ""
         set(value) {
-            sharedPrefs.edit { putString(KEY_TELEGRAM_ALLOWED_USER_ID, value) }
+            val old = telegramAllowedUserId
+            if (old != value) {
+                sharedPrefs.edit { putString(KEY_TELEGRAM_ALLOWED_USER_ID, value) }
+                listeners.forEach { it.onTelegramConfigChanged() }
+            }
         }
 
     var geminiApiKey: String
@@ -273,6 +281,8 @@ class ConfigManager private constructor(private val context: Context) {
         fun onWebSocketPortChanged(port: Int) {}
 
         fun onProductionModeChanged(enabled: Boolean) {}
+
+        fun onTelegramConfigChanged() {}
     }
 
     private val listeners = mutableSetOf<ConfigChangeListener>()
