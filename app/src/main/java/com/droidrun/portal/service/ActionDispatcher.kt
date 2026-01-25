@@ -95,6 +95,19 @@ class ActionDispatcher(private val apiHandler: ApiHandler) {
                 apiHandler.setSocketPort(port)
             }
 
+            "telegram_config" -> {
+                val token = params.optString("token", "")
+                val allowedUserId = params.optString("allowed_user_id", "")
+                val finalToken = if (token.isEmpty()) null else token
+                val finalAllowedUserId = if (allowedUserId.isEmpty() && !params.has("allowed_user_id")) null else allowedUserId
+                apiHandler.setTelegramConfig(finalToken, finalAllowedUserId)
+            }
+
+            "gemini_config" -> {
+                val key = params.optString("api_key", "")
+                apiHandler.setGeminiApiKey(key)
+            }
+
             "screenshot" -> {
                 // Default to hiding overlay unless specified otherwise
                 val hideOverlay = params.optBoolean("hideOverlay", true)

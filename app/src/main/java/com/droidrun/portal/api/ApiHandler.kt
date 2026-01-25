@@ -40,6 +40,7 @@ import android.app.NotificationManager
 import androidx.core.app.NotificationCompat
 import com.droidrun.portal.state.AppVisibilityTracker
 import com.droidrun.portal.ui.PermissionDialogActivity
+import com.droidrun.portal.config.ConfigManager
 
 class ApiHandler(
     private val stateRepo: StateRepository,
@@ -48,6 +49,8 @@ class ApiHandler(
     private val appVersionProvider: () -> String,
     private val context: Context,
 ) {
+    private val configManager = ConfigManager.getInstance(context)
+
     companion object {
         private const val SCREENSHOT_TIMEOUT_SECONDS = 5L
         private const val TAG = "ApiHandler"
@@ -413,6 +416,22 @@ class ApiHandler(
         } else {
             ApiResponse.Error("Failed to update socket server port to $port (bind failed or invalid)")
         }
+    }
+
+    fun setTelegramConfig(token: String?, allowedUserId: String?): ApiResponse {
+        if (!token.isNullOrBlank()) {
+            configManager.telegramBotToken = token
+        }
+        if (allowedUserId != null) { // Allow empty string to clear it
+            configManager.telegramAllowedUserId = allowedUserId
+        }
+        return ApiResponse.Success("Telegram configuration updated")
+    }
+
+    fun setGeminiApiKey(key: String): ApiResponse {
+        if (key.isBlank()) return ApiResponse.Error("API Key cannot be empty")
+        configManager.geminiApiKey = key
+        return ApiResponse.Success("Gemini API Key updated")
     }
 
     fun getScreenshot(hideOverlay: Boolean): ApiResponse {

@@ -36,6 +36,10 @@ class ConfigManager private constructor(private val context: Context) {
         private const val KEY_DEVICE_ID = "device_id"
         private const val DEVICE_ID_PLACEHOLDER = "{deviceId}"
 
+        private const val KEY_TELEGRAM_BOT_TOKEN = "telegram_bot_token"
+        private const val KEY_TELEGRAM_ALLOWED_USER_ID = "telegram_allowed_user_id"
+        private const val KEY_GEMINI_API_KEY = "gemini_api_key"
+
         private const val DEFAULT_OFFSET = 0
         private const val DEFAULT_SOCKET_PORT = 8080
         private const val DEFAULT_WEBSOCKET_PORT = 8081
@@ -238,6 +242,33 @@ class ConfigManager private constructor(private val context: Context) {
             sharedPrefs.edit { putBoolean(KEY_INSTALL_AUTO_ACCEPT_ENABLED, value) }
         }
 
+    // AI Agent Configuration
+    var telegramBotToken: String
+        get() = sharedPrefs.getString(KEY_TELEGRAM_BOT_TOKEN, "YOUR_TELEGRAM_BOT_TOKEN") ?: "YOUR_TELEGRAM_BOT_TOKEN"
+        set(value) {
+            val old = telegramBotToken
+            if (old != value) {
+                sharedPrefs.edit { putString(KEY_TELEGRAM_BOT_TOKEN, value) }
+                listeners.forEach { it.onTelegramConfigChanged() }
+            }
+        }
+
+    var telegramAllowedUserId: String
+        get() = sharedPrefs.getString(KEY_TELEGRAM_ALLOWED_USER_ID, "") ?: ""
+        set(value) {
+            val old = telegramAllowedUserId
+            if (old != value) {
+                sharedPrefs.edit { putString(KEY_TELEGRAM_ALLOWED_USER_ID, value) }
+                listeners.forEach { it.onTelegramConfigChanged() }
+            }
+        }
+
+    var geminiApiKey: String
+        get() = sharedPrefs.getString(KEY_GEMINI_API_KEY, "YOUR_GEMINI_API_KEY") ?: "YOUR_GEMINI_API_KEY"
+        set(value) {
+            sharedPrefs.edit { putString(KEY_GEMINI_API_KEY, value) }
+        }
+
     // Listener interface for configuration changes
     interface ConfigChangeListener {
         fun onOverlayVisibilityChanged(visible: Boolean)
@@ -250,6 +281,8 @@ class ConfigManager private constructor(private val context: Context) {
         fun onWebSocketPortChanged(port: Int) {}
 
         fun onProductionModeChanged(enabled: Boolean) {}
+
+        fun onTelegramConfigChanged() {}
     }
 
     private val listeners = mutableSetOf<ConfigChangeListener>()

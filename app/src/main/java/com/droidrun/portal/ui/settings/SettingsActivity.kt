@@ -49,6 +49,7 @@ class SettingsActivity : AppCompatActivity() {
         setupServerSettings()
         setupWebSocketSettings()
         setupReverseConnectionSettings()
+        setupAiAgentSettings()
         setupPermissions()
         setupEventFilters()
 
@@ -119,6 +120,61 @@ class SettingsActivity : AppCompatActivity() {
                 true
             } else {
                 false
+            }
+        }
+    }
+
+    private fun setupAiAgentSettings() {
+        binding.inputTelegramToken.setText(configManager.telegramBotToken)
+        binding.inputTelegramUserId.setText(configManager.telegramAllowedUserId)
+        binding.inputGeminiKey.setText(configManager.geminiApiKey)
+
+        binding.inputTelegramToken.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_NEXT) {
+                configManager.telegramBotToken = v.text.toString()
+                if (actionId == EditorInfo.IME_ACTION_DONE) binding.inputTelegramToken.clearFocus()
+                true
+            } else {
+                false
+            }
+        }
+
+        // Also save on focus loss
+        binding.inputTelegramToken.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                configManager.telegramBotToken = binding.inputTelegramToken.text.toString()
+            }
+        }
+
+        binding.inputTelegramUserId.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_NEXT) {
+                configManager.telegramAllowedUserId = v.text.toString()
+                if (actionId == EditorInfo.IME_ACTION_DONE) binding.inputTelegramUserId.clearFocus()
+                true
+            } else {
+                false
+            }
+        }
+
+        binding.inputTelegramUserId.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                configManager.telegramAllowedUserId = binding.inputTelegramUserId.text.toString()
+            }
+        }
+
+        binding.inputGeminiKey.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                configManager.geminiApiKey = v.text.toString()
+                binding.inputGeminiKey.clearFocus()
+                true
+            } else {
+                false
+            }
+        }
+
+        binding.inputGeminiKey.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                configManager.geminiApiKey = binding.inputGeminiKey.text.toString()
             }
         }
     }
