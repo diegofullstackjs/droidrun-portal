@@ -39,6 +39,15 @@ class GeminiAgent(private val configManager: ConfigManager) {
            - Use 'continue' if you just want to wait for the screen to update (e.g. after a click).
            - Use 'success' if the user's goal is clearly met.
 
+        Execution Guidelines:
+        - The task may require multiple steps. Always think one step ahead.
+        - If the user wants to perform a complex task (e.g., "Reply to WhatsApp", "Search browser"), break it down:
+          1. Launch the app (WhatsApp, Chrome, etc.).
+          2. Navigate to the target area.
+          3. Interact with the elements.
+        - If you perform an action that triggers a loading state or screen transition, output {"action": "status", "status": "continue", "message": "Waiting for screen update..."} in the next step if the screen hasn't changed yet.
+        - If you are stuck or the screen is not changing as expected, try a different approach (e.g., swipe to find element) or fail gracefully.
+
         Navigation Tips:
         - If you see an element you need to click, calculate its center X,Y from the bounds.
         - If the user wants to go home, use Key Code 3.
