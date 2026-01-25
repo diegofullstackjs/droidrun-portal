@@ -100,7 +100,18 @@ class TelegramBotService(
 
     private suspend fun handleMessage(message: JSONObject) {
         val chatId = message.getJSONObject("chat").getLong("id")
+        val fromId = message.optJSONObject("from")?.optLong("id")
         val text = message.optString("text", "")
+
+        val allowedUserId = configManager.telegramAllowedUserId
+        if (allowedUserId.isNotBlank()) {
+            val allowedIdLong = allowedUserId.toLongOrNull()
+            if (allowedIdLong != null && fromId != null && fromId != allowedIdLong) {
+                // Ignore messages from unauthorized users
+                Log.w(TAG, "Ignored message from unauthorized user: $fromId")
+                return
+            }
+        }
 
         if (text.isEmpty()) return
 

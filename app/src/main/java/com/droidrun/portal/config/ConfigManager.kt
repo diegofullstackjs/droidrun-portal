@@ -37,6 +37,7 @@ class ConfigManager private constructor(private val context: Context) {
         private const val DEVICE_ID_PLACEHOLDER = "{deviceId}"
 
         private const val KEY_TELEGRAM_BOT_TOKEN = "telegram_bot_token"
+        private const val KEY_TELEGRAM_ALLOWED_USER_ID = "telegram_allowed_user_id"
         private const val KEY_GEMINI_API_KEY = "gemini_api_key"
 
         private const val DEFAULT_OFFSET = 0
@@ -246,6 +247,12 @@ class ConfigManager private constructor(private val context: Context) {
         get() = sharedPrefs.getString(KEY_TELEGRAM_BOT_TOKEN, "YOUR_TELEGRAM_BOT_TOKEN") ?: "YOUR_TELEGRAM_BOT_TOKEN"
         set(value) {
             sharedPrefs.edit { putString(KEY_TELEGRAM_BOT_TOKEN, value) }
+        }
+
+    var telegramAllowedUserId: String
+        get() = sharedPrefs.getString(KEY_TELEGRAM_ALLOWED_USER_ID, "") ?: ""
+        set(value) {
+            sharedPrefs.edit { putString(KEY_TELEGRAM_ALLOWED_USER_ID, value) }
         }
 
     var geminiApiKey: String
