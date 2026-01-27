@@ -38,6 +38,7 @@ class GeminiAgent(private val configManager: ConfigManager) {
         6. STATUS/FINISH: {"action": "status", "status": "success" | "failure" | "continue", "message": "<summary>"}
            - Use 'continue' if you just want to wait for the screen to update (e.g. after a click).
            - Use 'success' if the user's goal is clearly met.
+           - NOTE: If the user's goal implies a continuous task (e.g. "keep replying to messages"), NEVER return 'success'. Keep the loop running by taking actions or waiting.
 
         Navigation Tips:
         - If you see an element you need to click, calculate its center X,Y from the bounds.
