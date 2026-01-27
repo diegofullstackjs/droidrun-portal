@@ -4,6 +4,7 @@ import android.util.Log
 import com.droidrun.portal.agent.GeminiAgent
 import com.droidrun.portal.config.ConfigManager
 import kotlinx.coroutines.*
+import kotlin.coroutines.coroutineContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -29,6 +30,7 @@ class TelegramBotService(
 
     private val geminiAgent = GeminiAgent(configManager)
     private var job: Job? = null
+    private var currentAgentJob: Job? = null
     private var isRunning = false
     private var lastUpdateId = 0L
 
@@ -115,8 +117,42 @@ class TelegramBotService(
 
         if (text.isEmpty()) return
 
+        // Command handling
+        if (text.startsWith("/")) {
+            when (text.trim().lowercase()) {
+                "/start" -> {
+                    sendMessage(chatId, "Welcome to Droidrun Portal Bot!\n" +
+                            "I can control your Android device autonomously using Gemini AI.\n" +
+                            "Send me a goal like 'Open Chrome and search for news' or 'Reply to the last WhatsApp message'.\n" +
+                            "Commands:\n" +
+                            "/start - Show this message\n" +
+                            "/help - Show help\n" +
+                            "/stop - Stop the current agent task")
+                    return
+                }
+                "/help" -> {
+                    sendMessage(chatId, "Help:\n" +
+                            "1. Ensure Droidrun Portal service is enabled in Accessibility Settings.\n" +
+                            "2. Ensure Gemini API Key is set in the app settings.\n" +
+                            "3. Send a text describing what you want me to do.\n" +
+                            "4. Use /stop to cancel a running task.")
+                    return
+                }
+                "/stop" -> {
+                    if (isAgentBusy) {
+                        currentAgentJob?.cancel()
+                        isAgentBusy = false
+                        sendMessage(chatId, "Agent stopped.")
+                    } else {
+                        sendMessage(chatId, "No agent task is currently running.")
+                    }
+                    return
+                }
+            }
+        }
+
         if (isAgentBusy) {
-            sendMessage(chatId, "I am currently busy executing a task. Please wait.")
+            sendMessage(chatId, "I am currently busy executing a task. Send /stop to cancel.")
             return
         }
 
@@ -124,21 +160,26 @@ class TelegramBotService(
         isAgentBusy = true
 
         // Launch a separate coroutine for the agent loop so we can continue polling if needed
-        // (Though in this simple logic, isAgentBusy blocks other requests anyway)
-        CoroutineScope(Dispatchers.IO).launch {
+        currentAgentJob = CoroutineScope(Dispatchers.IO).launch {
             try {
                 runAgentLoop(chatId, text)
+            } catch (e: CancellationException) {
+                Log.i(TAG, "Agent loop cancelled")
+            } catch (e: Exception) {
+                Log.e(TAG, "Agent loop error", e)
+                sendMessage(chatId, "Agent encountered an error: ${e.message}")
             } finally {
                 isAgentBusy = false
+                currentAgentJob = null
             }
         }
     }
 
     private suspend fun runAgentLoop(chatId: Long, goal: String) {
         var stepCount = 0
-        val maxSteps = 20 // Safety limit
+        val maxSteps = 100 // Increased limit for continuous execution
 
-        while (stepCount < maxSteps) {
+        while (stepCount < maxSteps && coroutineContext.isActive) {
             stepCount++
 
             // Wait for UI to settle before taking state
