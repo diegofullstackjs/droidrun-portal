@@ -29,6 +29,7 @@ class TelegramBotService(
 
     private val geminiAgent = GeminiAgent(configManager)
     private var job: Job? = null
+    private var agentJob: Job? = null
     private var isRunning = false
     private var lastUpdateId = 0L
 
@@ -115,8 +116,26 @@ class TelegramBotService(
 
         if (text.isEmpty()) return
 
+        if (text.equals("/start", ignoreCase = true) || text.equals("/help", ignoreCase = true)) {
+            sendMessage(
+                chatId,
+                "Welcome! Send me a task description and I will try to execute it on the device.\nUse /stop to cancel the current task."
+            )
+            return
+        }
+
+        if (text.equals("/stop", ignoreCase = true)) {
+            if (isAgentBusy) {
+                agentJob?.cancel()
+                sendMessage(chatId, "Agent stopped by user.")
+            } else {
+                sendMessage(chatId, "No active task to stop.")
+            }
+            return
+        }
+
         if (isAgentBusy) {
-            sendMessage(chatId, "I am currently busy executing a task. Please wait.")
+            sendMessage(chatId, "I am busy. Send /stop to cancel.")
             return
         }
 
@@ -124,21 +143,21 @@ class TelegramBotService(
         isAgentBusy = true
 
         // Launch a separate coroutine for the agent loop so we can continue polling if needed
-        // (Though in this simple logic, isAgentBusy blocks other requests anyway)
-        CoroutineScope(Dispatchers.IO).launch {
+        agentJob = CoroutineScope(Dispatchers.IO).launch {
             try {
                 runAgentLoop(chatId, text)
             } finally {
                 isAgentBusy = false
+                agentJob = null
             }
         }
     }
 
-    private suspend fun runAgentLoop(chatId: Long, goal: String) {
+    private suspend fun CoroutineScope.runAgentLoop(chatId: Long, goal: String) {
         var stepCount = 0
-        val maxSteps = 20 // Safety limit
+        val maxSteps = 100 // Increased limit for continuous execution
 
-        while (stepCount < maxSteps) {
+        while (stepCount < maxSteps && isActive) {
             stepCount++
 
             // Wait for UI to settle before taking state
@@ -213,7 +232,9 @@ class TelegramBotService(
             }
         }
 
-        sendMessage(chatId, "Stopped after $maxSteps steps. Task incomplete.")
+        if (isActive && stepCount >= maxSteps) {
+            sendMessage(chatId, "Stopped after $maxSteps steps. Task incomplete or limit reached.")
+        }
     }
 
     private fun sendMessage(chatId: Long, text: String) {
