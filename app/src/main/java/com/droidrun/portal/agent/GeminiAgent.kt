@@ -47,7 +47,8 @@ class GeminiAgent(private val configManager: ConfigManager) {
 
     suspend fun decideNextStep(
         goal: String,
-        screenContext: JSONObject
+        screenContext: JSONObject,
+        history: List<String>
     ): JSONObject {
         val apiKey = configManager.geminiApiKey
         if (apiKey.startsWith("YOUR_") || apiKey.isBlank()) {
@@ -66,13 +67,18 @@ class GeminiAgent(private val configManager: ConfigManager) {
                     systemInstruction = content { text(systemInstruction) }
                 )
 
+                val historyText = if (history.isEmpty()) "None" else history.joinToString("\n")
+
                 val prompt = """
                     GOAL: $goal
+
+                    HISTORY (Previous Actions):
+                    $historyText
 
                     CURRENT SCREEN CONTEXT:
                     $screenContext
 
-                    Make a decision. Return strictly JSON.
+                    Make a decision based on the Goal and History. Return strictly JSON.
                 """.trimIndent()
 
                 Log.d(TAG, "Sending prompt to Gemini...")
