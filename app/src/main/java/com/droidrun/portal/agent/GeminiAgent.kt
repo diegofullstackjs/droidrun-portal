@@ -39,6 +39,11 @@ class GeminiAgent(private val configManager: ConfigManager) {
            - Use 'continue' if you just want to wait for the screen to update (e.g. after a click).
            - Use 'success' if the user's goal is clearly met.
 
+        History:
+        - You will be provided with a HISTORY of your previous actions.
+        - Use this to avoid repeating the same failed action.
+        - If you are in a loop, try a different approach or fail.
+
         Navigation Tips:
         - If you see an element you need to click, calculate its center X,Y from the bounds.
         - If the user wants to go home, use Key Code 3.
@@ -47,7 +52,8 @@ class GeminiAgent(private val configManager: ConfigManager) {
 
     suspend fun decideNextStep(
         goal: String,
-        screenContext: JSONObject
+        screenContext: JSONObject,
+        history: org.json.JSONArray
     ): JSONObject {
         val apiKey = configManager.geminiApiKey
         if (apiKey.startsWith("YOUR_") || apiKey.isBlank()) {
@@ -68,6 +74,9 @@ class GeminiAgent(private val configManager: ConfigManager) {
 
                 val prompt = """
                     GOAL: $goal
+
+                    HISTORY (Previous Actions):
+                    $history
 
                     CURRENT SCREEN CONTEXT:
                     $screenContext

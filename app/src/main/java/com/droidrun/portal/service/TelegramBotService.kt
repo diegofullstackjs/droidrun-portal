@@ -9,6 +9,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -115,17 +116,21 @@ class TelegramBotService(
 
         if (text.isEmpty()) return
 
-        if (isAgentBusy) {
-            sendMessage(chatId, "I am currently busy executing a task. Please wait.")
+        if (text.equals("/stop", ignoreCase = true)) {
+            stopAgent(chatId)
             return
         }
 
-        sendMessage(chatId, "Received goal: $text. Starting autonomous agent...")
+        if (isAgentBusy) {
+            sendMessage(chatId, "I am currently busy executing a task. Please wait or type /stop to interrupt.")
+            return
+        }
+
+        sendMessage(chatId, "Received goal: $text. Starting autonomous agent (Type /stop to cancel)...")
         isAgentBusy = true
 
-        // Launch a separate coroutine for the agent loop so we can continue polling if needed
-        // (Though in this simple logic, isAgentBusy blocks other requests anyway)
-        CoroutineScope(Dispatchers.IO).launch {
+        // Launch a separate coroutine for the agent loop
+        agentJob = CoroutineScope(Dispatchers.IO).launch {
             try {
                 runAgentLoop(chatId, text)
             } finally {
@@ -134,16 +139,29 @@ class TelegramBotService(
         }
     }
 
-    private suspend fun runAgentLoop(chatId: Long, goal: String) {
-        var stepCount = 0
-        val maxSteps = 20 // Safety limit
+    private var agentJob: Job? = null
 
-        while (stepCount < maxSteps) {
+    private fun stopAgent(chatId: Long) {
+        if (isAgentBusy) {
+            agentJob?.cancel()
+            agentJob = null
+            isAgentBusy = false
+            sendMessage(chatId, "Agent stopped by user request.")
+        } else {
+            sendMessage(chatId, "Agent is not currently running.")
+        }
+    }
+
+    private suspend fun CoroutineScope.runAgentLoop(chatId: Long, goal: String) {
+        var stepCount = 0
+        val maxSteps = 100 // Increased limit for continuous tasks
+
+        val history = JSONArray()
+
+        while (stepCount < maxSteps && isActive) {
             stepCount++
 
             // Wait for UI to settle before taking state
-            // If it's the first step, maybe we don't need to wait?
-            // Better to wait if we just launched something.
             delay(ACTION_DELAY_MS)
 
             val stateJson = try {
@@ -184,8 +202,8 @@ class TelegramBotService(
                 return
             }
 
-            // Ask Gemini
-            val decision = geminiAgent.decideNextStep(goal, stateJson)
+            // Ask Gemini with history
+            val decision = geminiAgent.decideNextStep(goal, stateJson, history)
             val actionType = decision.optString("action")
 
             if (actionType == "status") {
@@ -200,12 +218,27 @@ class TelegramBotService(
                 } else {
                     // Continue/Wait
                     Log.d(TAG, "Agent waiting: $msg")
+                    // Record wait in history
+                    history.put(JSONObject().apply {
+                        put("step", stepCount)
+                        put("action", "wait")
+                        put("reason", msg)
+                    })
                     continue
                 }
             }
 
             // Execute Action
-            sendMessage(chatId, "Executing: $actionType (${decision.optString("reason")})")
+            val reason = decision.optString("reason")
+            sendMessage(chatId, "Executing: $actionType ($reason)")
+
+            // Add to history
+            history.put(JSONObject().apply {
+                put("step", stepCount)
+                put("action", actionType)
+                put("details", decision)
+                put("reason", reason)
+            })
 
             withContext(Dispatchers.Main) {
                 // ActionDispatcher handles the parsing of params from the decision JSON
@@ -213,7 +246,9 @@ class TelegramBotService(
             }
         }
 
-        sendMessage(chatId, "Stopped after $maxSteps steps. Task incomplete.")
+        if (isActive) {
+            sendMessage(chatId, "Stopped after $maxSteps steps. Task incomplete or took too long.")
+        }
     }
 
     private fun sendMessage(chatId: Long, text: String) {
