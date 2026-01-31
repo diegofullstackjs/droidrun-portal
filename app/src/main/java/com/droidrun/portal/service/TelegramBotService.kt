@@ -29,11 +29,20 @@ class TelegramBotService(
 
     private val geminiAgent = GeminiAgent(configManager)
     private var job: Job? = null
+    private var agentJob: Job? = null
     private var isRunning = false
     private var lastUpdateId = 0L
 
     // Simple state to prevent handling multiple users at once for MVP
     private var isAgentBusy = false
+
+    private fun stopAgentLoop() {
+        if (isAgentBusy) {
+            agentJob?.cancel()
+            isAgentBusy = false
+            Log.i(TAG, "Agent loop stopped manually.")
+        }
+    }
 
     fun start() {
         if (isRunning) return
@@ -54,6 +63,7 @@ class TelegramBotService(
     fun stop() {
         isRunning = false
         job?.cancel()
+        stopAgentLoop()
         Log.i(TAG, "Telegram Bot Service stopped")
     }
 
@@ -115,8 +125,18 @@ class TelegramBotService(
 
         if (text.isEmpty()) return
 
+        if (text.startsWith("/stop")) {
+            if (isAgentBusy) {
+                stopAgentLoop()
+                sendMessage(chatId, "Agent stopped.")
+            } else {
+                sendMessage(chatId, "Agent is not running.")
+            }
+            return
+        }
+
         if (isAgentBusy) {
-            sendMessage(chatId, "I am currently busy executing a task. Please wait.")
+            sendMessage(chatId, "I am currently busy executing a task. Send /stop to cancel.")
             return
         }
 
@@ -124,21 +144,60 @@ class TelegramBotService(
         isAgentBusy = true
 
         // Launch a separate coroutine for the agent loop so we can continue polling if needed
-        // (Though in this simple logic, isAgentBusy blocks other requests anyway)
-        CoroutineScope(Dispatchers.IO).launch {
+        agentJob = CoroutineScope(Dispatchers.IO).launch {
             try {
                 runAgentLoop(chatId, text)
+            } catch (e: CancellationException) {
+                Log.i(TAG, "Agent job cancelled")
+            } catch (e: Exception) {
+                Log.e(TAG, "Error in agent loop", e)
+                sendMessage(chatId, "Error: ${e.message}")
             } finally {
                 isAgentBusy = false
             }
         }
     }
 
+    private suspend fun getInstalledApps(): org.json.JSONArray {
+        return withContext(Dispatchers.Main) {
+            val pm = service.packageManager
+            val intent = android.content.Intent(android.content.Intent.ACTION_MAIN, null).apply {
+                addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+            }
+            val apps = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(intent, android.content.pm.PackageManager.ResolveInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(intent, 0)
+            }
+
+            val jsonArray = org.json.JSONArray()
+            for (resolveInfo in apps) {
+                try {
+                    val appInfo = resolveInfo.activityInfo
+                    val label = resolveInfo.loadLabel(pm).toString()
+                    val packageName = appInfo.packageName
+                    val item = JSONObject().apply {
+                        put("label", label)
+                        put("package", packageName)
+                    }
+                    jsonArray.put(item)
+                } catch (e: Exception) {
+                    // Ignore
+                }
+            }
+            jsonArray
+        }
+    }
+
     private suspend fun runAgentLoop(chatId: Long, goal: String) {
         var stepCount = 0
-        val maxSteps = 20 // Safety limit
+        val maxSteps = 100 // Increased for continuous execution
 
-        while (stepCount < maxSteps) {
+        // Fetch installed apps once at the start
+        val installedApps = getInstalledApps()
+
+        while (stepCount < maxSteps && currentCoroutineContext().isActive) {
             stepCount++
 
             // Wait for UI to settle before taking state
@@ -185,7 +244,7 @@ class TelegramBotService(
             }
 
             // Ask Gemini
-            val decision = geminiAgent.decideNextStep(goal, stateJson)
+            val decision = geminiAgent.decideNextStep(goal, stateJson, installedApps)
             val actionType = decision.optString("action")
 
             if (actionType == "status") {
