@@ -4,10 +4,11 @@ import android.util.Base64
 import android.util.Log
 import com.droidrun.portal.config.ConfigManager
 import com.google.ai.client.generativeai.GenerativeModel
-import com.google.ai.client.generativeai.type.content
 import com.google.ai.client.generativeai.type.GenerateContentResponse
+import com.google.ai.client.generativeai.type.content
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 class GeminiAgent(private val configManager: ConfigManager) {
@@ -22,6 +23,7 @@ class GeminiAgent(private val configManager: ConfigManager) {
         You will receive:
         1. The User's Goal.
         2. The Current Screen State (Visible Elements JSON).
+        3. A list of Installed Apps (Label and Package Name).
 
         You must analyze the screen and decide the next action.
         Output ONLY a valid JSON object. Do not include markdown formatting like ```json ... ```.
@@ -35,9 +37,12 @@ class GeminiAgent(private val configManager: ConfigManager) {
         4. PRESS KEY: {"action": "key", "key_code": <int>, "reason": "<why>"}
            - HOME=3, BACK=4, ENTER=66, TAB=61, DELETE=67
         5. LAUNCH APP: {"action": "app", "package": "<package_name>", "reason": "<why>"}
+           - Use the INSTALLED APPS list to find the correct package name.
         6. STATUS/FINISH: {"action": "status", "status": "success" | "failure" | "continue", "message": "<summary>"}
-           - Use 'continue' if you just want to wait for the screen to update (e.g. after a click).
-           - Use 'success' if the user's goal is clearly met.
+           - IMPORTANT: You are in a continuous loop.
+           - Use 'continue' if you just want to wait for the screen to update (e.g. after a click) or if the task is not yet complete.
+           - Use 'success' ONLY if the user's goal is clearly met and verified.
+           - Use 'failure' if you are stuck or cannot proceed.
 
         Navigation Tips:
         - If you see an element you need to click, calculate its center X,Y from the bounds.
@@ -47,7 +52,8 @@ class GeminiAgent(private val configManager: ConfigManager) {
 
     suspend fun decideNextStep(
         goal: String,
-        screenContext: JSONObject
+        screenContext: JSONObject,
+        installedApps: JSONArray
     ): JSONObject {
         val apiKey = configManager.geminiApiKey
         if (apiKey.startsWith("YOUR_") || apiKey.isBlank()) {
@@ -68,6 +74,9 @@ class GeminiAgent(private val configManager: ConfigManager) {
 
                 val prompt = """
                     GOAL: $goal
+
+                    INSTALLED APPS (Use this to find package names for LAUNCH APP):
+                    $installedApps
 
                     CURRENT SCREEN CONTEXT:
                     $screenContext
