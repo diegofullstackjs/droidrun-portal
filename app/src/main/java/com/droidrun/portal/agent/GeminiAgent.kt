@@ -22,6 +22,7 @@ class GeminiAgent(private val configManager: ConfigManager) {
         You will receive:
         1. The User's Goal.
         2. The Current Screen State (Visible Elements JSON).
+        3. The History of previous actions (to avoid loops).
 
         You must analyze the screen and decide the next action.
         Output ONLY a valid JSON object. Do not include markdown formatting like ```json ... ```.
@@ -35,19 +36,26 @@ class GeminiAgent(private val configManager: ConfigManager) {
         4. PRESS KEY: {"action": "key", "key_code": <int>, "reason": "<why>"}
            - HOME=3, BACK=4, ENTER=66, TAB=61, DELETE=67
         5. LAUNCH APP: {"action": "app", "package": "<package_name>", "reason": "<why>"}
+           - Common Packages:
+             - WhatsApp: com.whatsapp
+             - Chrome: com.android.chrome
+             - YouTube: com.google.android.youtube
+             - Maps: com.google.android.apps.maps
         6. STATUS/FINISH: {"action": "status", "status": "success" | "failure" | "continue", "message": "<summary>"}
-           - Use 'continue' if you just want to wait for the screen to update (e.g. after a click).
+           - Use 'continue' if you just want to wait for the screen to update (e.g. after a click) or if the task is not done.
            - Use 'success' if the user's goal is clearly met.
 
         Navigation Tips:
         - If you see an element you need to click, calculate its center X,Y from the bounds.
         - If the user wants to go home, use Key Code 3.
         - If the user wants to go back, use Key Code 4.
+        - Use the HISTORY to determine if you are stuck or repeating actions.
     """.trimIndent()
 
     suspend fun decideNextStep(
         goal: String,
-        screenContext: JSONObject
+        screenContext: JSONObject,
+        history: List<String> = emptyList()
     ): JSONObject {
         val apiKey = configManager.geminiApiKey
         if (apiKey.startsWith("YOUR_") || apiKey.isBlank()) {
@@ -68,6 +76,9 @@ class GeminiAgent(private val configManager: ConfigManager) {
 
                 val prompt = """
                     GOAL: $goal
+
+                    PREVIOUS ACTIONS (History):
+                    ${history.joinToString("\n")}
 
                     CURRENT SCREEN CONTEXT:
                     $screenContext
