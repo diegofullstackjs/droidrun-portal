@@ -136,7 +136,8 @@ class TelegramBotService(
 
     private suspend fun runAgentLoop(chatId: Long, goal: String) {
         var stepCount = 0
-        val maxSteps = 20 // Safety limit
+        val maxSteps = 100 // Safety limit for continuous execution
+        val history = mutableListOf<String>()
 
         while (stepCount < maxSteps) {
             stepCount++
@@ -185,8 +186,16 @@ class TelegramBotService(
             }
 
             // Ask Gemini
-            val decision = geminiAgent.decideNextStep(goal, stateJson)
+            val decision = geminiAgent.decideNextStep(goal, stateJson, history)
             val actionType = decision.optString("action")
+            val reason = decision.optString("reason")
+
+            // Record history
+            history.add("Step $stepCount: Action=$actionType, Reason=$reason")
+            // Keep history limit reasonable
+            if (history.size > 10) {
+                history.removeAt(0)
+            }
 
             if (actionType == "status") {
                 val status = decision.optString("status")
@@ -200,12 +209,16 @@ class TelegramBotService(
                 } else {
                     // Continue/Wait
                     Log.d(TAG, "Agent waiting: $msg")
+                    // We don't execute an action, but we loop back to get new state
+                    // Adding a small delay just in case "continue" didn't imply a wait
+                    if (msg.isNotEmpty()) sendMessage(chatId, "Thinking/Waiting: $msg")
+                    delay(1000)
                     continue
                 }
             }
 
             // Execute Action
-            sendMessage(chatId, "Executing: $actionType (${decision.optString("reason")})")
+            sendMessage(chatId, "Executing: $actionType ($reason)")
 
             withContext(Dispatchers.Main) {
                 // ActionDispatcher handles the parsing of params from the decision JSON
