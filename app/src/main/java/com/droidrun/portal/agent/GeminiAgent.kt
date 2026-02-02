@@ -36,13 +36,19 @@ class GeminiAgent(private val configManager: ConfigManager) {
            - HOME=3, BACK=4, ENTER=66, TAB=61, DELETE=67
         5. LAUNCH APP: {"action": "app", "package": "<package_name>", "reason": "<why>"}
         6. STATUS/FINISH: {"action": "status", "status": "success" | "failure" | "continue", "message": "<summary>"}
-           - Use 'continue' if you just want to wait for the screen to update (e.g. after a click).
+           - Use 'continue' if you just want to wait for the screen to update (e.g. after a click), or if you are in the middle of a multi-step task.
            - Use 'success' if the user's goal is clearly met.
+
+        Common Package Names:
+        - WhatsApp: com.whatsapp
+        - Chrome: com.android.chrome
+        - YouTube: com.google.android.youtube
 
         Navigation Tips:
         - If you see an element you need to click, calculate its center X,Y from the bounds.
         - If the user wants to go home, use Key Code 3.
         - If the user wants to go back, use Key Code 4.
+        - PRIORITIZE continuous execution. Do not give up easily. If a step fails, try a different approach.
     """.trimIndent()
 
     suspend fun decideNextStep(
