@@ -29,6 +29,7 @@ class TelegramBotService(
 
     private val geminiAgent = GeminiAgent(configManager)
     private var job: Job? = null
+    private var agentJob: Job? = null
     private var isRunning = false
     private var lastUpdateId = 0L
 
@@ -115,8 +116,19 @@ class TelegramBotService(
 
         if (text.isEmpty()) return
 
+        if (text == "/stop") {
+            if (isAgentBusy) {
+                agentJob?.cancel()
+                isAgentBusy = false
+                sendMessage(chatId, "Agent stopped by user.")
+            } else {
+                sendMessage(chatId, "Agent is not running.")
+            }
+            return
+        }
+
         if (isAgentBusy) {
-            sendMessage(chatId, "I am currently busy executing a task. Please wait.")
+            sendMessage(chatId, "I am currently busy executing a task. Please wait. Send /stop to cancel.")
             return
         }
 
@@ -124,8 +136,7 @@ class TelegramBotService(
         isAgentBusy = true
 
         // Launch a separate coroutine for the agent loop so we can continue polling if needed
-        // (Though in this simple logic, isAgentBusy blocks other requests anyway)
-        CoroutineScope(Dispatchers.IO).launch {
+        agentJob = CoroutineScope(Dispatchers.IO).launch {
             try {
                 runAgentLoop(chatId, text)
             } finally {
@@ -136,9 +147,9 @@ class TelegramBotService(
 
     private suspend fun runAgentLoop(chatId: Long, goal: String) {
         var stepCount = 0
-        val maxSteps = 20 // Safety limit
+        val maxSteps = 100 // Increased limit for continuous execution
 
-        while (stepCount < maxSteps) {
+        while (stepCount < maxSteps && currentCoroutineContext().isActive) {
             stepCount++
 
             // Wait for UI to settle before taking state
