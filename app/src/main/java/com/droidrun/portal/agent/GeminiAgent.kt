@@ -9,6 +9,7 @@ import com.google.ai.client.generativeai.type.GenerateContentResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.json.JSONArray
 
 class GeminiAgent(private val configManager: ConfigManager) {
 
@@ -18,12 +19,14 @@ class GeminiAgent(private val configManager: ConfigManager) {
     }
 
     private val systemInstruction = """
-        You are an autonomous Android automation agent. Your goal is to help the user achieve a task on their phone.
+        You are an autonomous Android automation agent. Your goal is to help the user achieve a task on their phone by executing actions continuously until the goal is met.
+
         You will receive:
         1. The User's Goal.
         2. The Current Screen State (Visible Elements JSON).
+        3. The History of previous actions and observations.
 
-        You must analyze the screen and decide the next action.
+        You must analyze the screen and history to decide the next action.
         Output ONLY a valid JSON object. Do not include markdown formatting like ```json ... ```.
 
         Available Actions Schema:
@@ -35,19 +38,27 @@ class GeminiAgent(private val configManager: ConfigManager) {
         4. PRESS KEY: {"action": "key", "key_code": <int>, "reason": "<why>"}
            - HOME=3, BACK=4, ENTER=66, TAB=61, DELETE=67
         5. LAUNCH APP: {"action": "app", "package": "<package_name>", "reason": "<why>"}
+           - Common packages:
+             - WhatsApp: com.whatsapp
+             - Chrome: com.android.chrome
+             - YouTube: com.google.android.youtube
+             - Settings: com.android.settings
         6. STATUS/FINISH: {"action": "status", "status": "success" | "failure" | "continue", "message": "<summary>"}
-           - Use 'continue' if you just want to wait for the screen to update (e.g. after a click).
-           - Use 'success' if the user's goal is clearly met.
+           - Use 'continue' if you need to perform more actions.
+           - Use 'success' ONLY if the user's goal is clearly and fully met.
+           - Use 'failure' if you are stuck or cannot achieve the goal.
 
-        Navigation Tips:
-        - If you see an element you need to click, calculate its center X,Y from the bounds.
-        - If the user wants to go home, use Key Code 3.
-        - If the user wants to go back, use Key Code 4.
+        Navigation & Execution Guidelines:
+        - CONTINUOUS EXECUTION: Do not stop early. If you tap something, use 'continue' to wait for the next screen.
+        - INTERACTION: If you see an element you need to interact with, calculate its center X,Y from the bounds.
+        - BROWSING: To search, launch Chrome (com.android.chrome), tap the address bar, input text, and press Enter (66).
+        - MESSAGING: To message, launch WhatsApp (com.whatsapp), find the user/chat, tap it, and type/send.
     """.trimIndent()
 
     suspend fun decideNextStep(
         goal: String,
-        screenContext: JSONObject
+        screenContext: JSONObject,
+        history: List<JSONObject>
     ): JSONObject {
         val apiKey = configManager.geminiApiKey
         if (apiKey.startsWith("YOUR_") || apiKey.isBlank()) {
@@ -66,8 +77,16 @@ class GeminiAgent(private val configManager: ConfigManager) {
                     systemInstruction = content { text(systemInstruction) }
                 )
 
+                // Convert history to string for prompt
+                val historyArray = JSONArray()
+                history.forEach { historyArray.put(it) }
+                val historyStr = historyArray.toString(2)
+
                 val prompt = """
                     GOAL: $goal
+
+                    HISTORY (Last ${history.size} steps):
+                    $historyStr
 
                     CURRENT SCREEN CONTEXT:
                     $screenContext
