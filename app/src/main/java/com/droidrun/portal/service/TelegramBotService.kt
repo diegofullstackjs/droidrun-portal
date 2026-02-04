@@ -12,6 +12,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class TelegramBotService(
     private val service: DroidrunAccessibilityService,
@@ -34,6 +35,7 @@ class TelegramBotService(
 
     // Simple state to prevent handling multiple users at once for MVP
     private var isAgentBusy = false
+    private val stopRequested = AtomicBoolean(false)
 
     fun start() {
         if (isRunning) return
@@ -115,13 +117,25 @@ class TelegramBotService(
 
         if (text.isEmpty()) return
 
+        // Check for stop command first
+        if (text.trim().equals("/stop", ignoreCase = true)) {
+            if (isAgentBusy) {
+                stopRequested.set(true)
+                sendMessage(chatId, "Stop command received. Stopping agent...")
+            } else {
+                sendMessage(chatId, "Agent is not running.")
+            }
+            return
+        }
+
         if (isAgentBusy) {
-            sendMessage(chatId, "I am currently busy executing a task. Please wait.")
+            sendMessage(chatId, "I am currently busy executing a task. Send /stop to cancel.")
             return
         }
 
         sendMessage(chatId, "Received goal: $text. Starting autonomous agent...")
         isAgentBusy = true
+        stopRequested.set(false)
 
         // Launch a separate coroutine for the agent loop so we can continue polling if needed
         // (Though in this simple logic, isAgentBusy blocks other requests anyway)
@@ -136,9 +150,14 @@ class TelegramBotService(
 
     private suspend fun runAgentLoop(chatId: Long, goal: String) {
         var stepCount = 0
-        val maxSteps = 20 // Safety limit
+        val maxSteps = 100 // Increased limit for continuous tasks
 
         while (stepCount < maxSteps) {
+            if (stopRequested.get()) {
+                sendMessage(chatId, "Agent stopped by user request.")
+                return
+            }
+
             stepCount++
 
             // Wait for UI to settle before taking state
