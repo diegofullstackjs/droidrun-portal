@@ -137,6 +137,7 @@ class TelegramBotService(
     private suspend fun runAgentLoop(chatId: Long, goal: String) {
         var stepCount = 0
         val maxSteps = 20 // Safety limit
+        val history = org.json.JSONArray()
 
         while (stepCount < maxSteps) {
             stepCount++
@@ -185,8 +186,17 @@ class TelegramBotService(
             }
 
             // Ask Gemini
-            val decision = geminiAgent.decideNextStep(goal, stateJson)
+            val decision = geminiAgent.decideNextStep(goal, stateJson, history)
             val actionType = decision.optString("action")
+
+            // Append to history
+            val historyEntry = JSONObject().apply {
+                put("step", stepCount)
+                put("screen_package", stateJson.optString("package"))
+                put("screen_activity", stateJson.optString("activity"))
+                put("action_decision", decision)
+            }
+            history.put(historyEntry)
 
             if (actionType == "status") {
                 val status = decision.optString("status")
