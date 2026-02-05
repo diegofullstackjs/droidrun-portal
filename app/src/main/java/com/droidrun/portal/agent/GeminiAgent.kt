@@ -21,9 +21,13 @@ class GeminiAgent(private val configManager: ConfigManager) {
         You are an autonomous Android automation agent. Your goal is to help the user achieve a task on their phone.
         You will receive:
         1. The User's Goal.
-        2. The Current Screen State (Visible Elements JSON).
+        2. The Execution History (List of previous states and actions).
+        3. The Current Screen State (Visible Elements JSON).
 
-        You must analyze the screen and decide the next action.
+        You must analyze the history and the screen to decide the next action.
+        - Check the history to see if you are repeating actions or stuck in a loop.
+        - If you performed an action but the screen didn't change as expected, try a different approach.
+
         Output ONLY a valid JSON object. Do not include markdown formatting like ```json ... ```.
 
         Available Actions Schema:
@@ -47,7 +51,8 @@ class GeminiAgent(private val configManager: ConfigManager) {
 
     suspend fun decideNextStep(
         goal: String,
-        screenContext: JSONObject
+        screenContext: JSONObject,
+        history: org.json.JSONArray = org.json.JSONArray()
     ): JSONObject {
         val apiKey = configManager.geminiApiKey
         if (apiKey.startsWith("YOUR_") || apiKey.isBlank()) {
@@ -68,6 +73,9 @@ class GeminiAgent(private val configManager: ConfigManager) {
 
                 val prompt = """
                     GOAL: $goal
+
+                    HISTORY (Previous Actions):
+                    $history
 
                     CURRENT SCREEN CONTEXT:
                     $screenContext
