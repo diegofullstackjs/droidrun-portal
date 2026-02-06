@@ -29,6 +29,7 @@ class TelegramBotService(
 
     private val geminiAgent = GeminiAgent(configManager)
     private var job: Job? = null
+    private var agentJob: Job? = null
     private var isRunning = false
     private var lastUpdateId = 0L
 
@@ -115,19 +116,31 @@ class TelegramBotService(
 
         if (text.isEmpty()) return
 
-        if (isAgentBusy) {
-            sendMessage(chatId, "I am currently busy executing a task. Please wait.")
+        if (text.equals("/stop", ignoreCase = true)) {
+            if (isAgentBusy) {
+                agentJob?.cancel()
+                isAgentBusy = false
+                sendMessage(chatId, "Agent stopped by user.")
+            } else {
+                sendMessage(chatId, "Agent is not running.")
+            }
             return
         }
 
-        sendMessage(chatId, "Received goal: $text. Starting autonomous agent...")
+        if (isAgentBusy) {
+            sendMessage(chatId, "I am currently busy executing a task. Send /stop to cancel.")
+            return
+        }
+
+        sendMessage(chatId, "Received goal: $text. Starting autonomous agent (Type /stop to cancel)...")
         isAgentBusy = true
 
         // Launch a separate coroutine for the agent loop so we can continue polling if needed
-        // (Though in this simple logic, isAgentBusy blocks other requests anyway)
-        CoroutineScope(Dispatchers.IO).launch {
+        agentJob = CoroutineScope(Dispatchers.IO).launch {
             try {
                 runAgentLoop(chatId, text)
+            } catch (e: CancellationException) {
+                Log.i(TAG, "Agent job cancelled")
             } finally {
                 isAgentBusy = false
             }
@@ -136,7 +149,7 @@ class TelegramBotService(
 
     private suspend fun runAgentLoop(chatId: Long, goal: String) {
         var stepCount = 0
-        val maxSteps = 20 // Safety limit
+        val maxSteps = 100 // Increased limit for continuous execution
 
         while (stepCount < maxSteps) {
             stepCount++
