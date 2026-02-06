@@ -35,11 +35,14 @@ class GeminiAgent(private val configManager: ConfigManager) {
         4. PRESS KEY: {"action": "key", "key_code": <int>, "reason": "<why>"}
            - HOME=3, BACK=4, ENTER=66, TAB=61, DELETE=67
         5. LAUNCH APP: {"action": "app", "package": "<package_name>", "reason": "<why>"}
-        6. STATUS/FINISH: {"action": "status", "status": "success" | "failure" | "continue", "message": "<summary>"}
-           - Use 'continue' if you just want to wait for the screen to update (e.g. after a click).
-           - Use 'success' if the user's goal is clearly met.
+        6. OPEN URL: {"action": "url", "url": "https://...", "reason": "<why>"}
+           - Use this for "search", "browse", or visiting websites directly.
+        7. STATUS/FINISH: {"action": "status", "status": "success" | "failure" | "continue", "message": "<summary>"}
+           - Use 'continue' if you just want to wait for the screen to update (e.g. after a click) or if the task is multi-step.
+           - Use 'success' ONLY if the user's goal is clearly met and no further actions are needed.
 
         Navigation Tips:
+        - If the user asks to "search" for something, prefer using OPEN URL with a google search link (https://google.com/search?q=...) instead of manual typing.
         - If you see an element you need to click, calculate its center X,Y from the bounds.
         - If the user wants to go home, use Key Code 3.
         - If the user wants to go back, use Key Code 4.
