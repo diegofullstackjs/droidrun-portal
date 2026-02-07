@@ -22,8 +22,12 @@ class GeminiAgent(private val configManager: ConfigManager) {
         You will receive:
         1. The User's Goal.
         2. The Current Screen State (Visible Elements JSON).
+        3. The History of previous actions and their results.
 
-        You must analyze the screen and decide the next action.
+        You must analyze the screen and history to decide the next action.
+        Your execution must be CONTINUOUS. Do not stop until the goal is fully achieved.
+        If you need to wait for a page to load, output a 'status' action with 'continue'.
+
         Output ONLY a valid JSON object. Do not include markdown formatting like ```json ... ```.
 
         Available Actions Schema:
@@ -35,9 +39,18 @@ class GeminiAgent(private val configManager: ConfigManager) {
         4. PRESS KEY: {"action": "key", "key_code": <int>, "reason": "<why>"}
            - HOME=3, BACK=4, ENTER=66, TAB=61, DELETE=67
         5. LAUNCH APP: {"action": "app", "package": "<package_name>", "reason": "<why>"}
-        6. STATUS/FINISH: {"action": "status", "status": "success" | "failure" | "continue", "message": "<summary>"}
-           - Use 'continue' if you just want to wait for the screen to update (e.g. after a click).
-           - Use 'success' if the user's goal is clearly met.
+           - WhatsApp: com.whatsapp
+           - Chrome: com.android.chrome
+           - YouTube: com.google.android.youtube
+        6. OPEN URL: {"action": "url", "url": "<https://...>", "reason": "<why>"}
+           - Use this to directly open a website (e.g. search).
+        7. STATUS/FINISH: {"action": "status", "status": "success" | "failure" | "continue", "message": "<summary>"}
+           - Use 'continue' if you just want to wait for the screen to update (e.g. after a click) or if you are in the middle of a task.
+           - Use 'success' ONLY if the user's goal is explicitly and fully met.
+
+        Workflows:
+        - Search: Use 'OPEN URL' with a google search query (e.g. https://www.google.com/search?q=...) OR Launch Chrome and type.
+        - Reply: Launch app (e.g. WhatsApp), find the chat, click it, type message, click send.
 
         Navigation Tips:
         - If you see an element you need to click, calculate its center X,Y from the bounds.
@@ -47,7 +60,8 @@ class GeminiAgent(private val configManager: ConfigManager) {
 
     suspend fun decideNextStep(
         goal: String,
-        screenContext: JSONObject
+        screenContext: JSONObject,
+        history: List<JSONObject>
     ): JSONObject {
         val apiKey = configManager.geminiApiKey
         if (apiKey.startsWith("YOUR_") || apiKey.isBlank()) {
@@ -66,8 +80,17 @@ class GeminiAgent(private val configManager: ConfigManager) {
                     systemInstruction = content { text(systemInstruction) }
                 )
 
+                // Convert history to string
+                val historyStr = StringBuilder()
+                history.forEachIndexed { index, item ->
+                    historyStr.append("Step ${index + 1}: ${item}\n")
+                }
+
                 val prompt = """
                     GOAL: $goal
+
+                    HISTORY:
+                    $historyStr
 
                     CURRENT SCREEN CONTEXT:
                     $screenContext
