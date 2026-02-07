@@ -70,6 +70,11 @@ class ActionDispatcher(private val apiHandler: ApiHandler) {
                 apiHandler.startApp(pkg, finalActivity)
             }
 
+            "url", "openUrl" -> {
+                val url = params.optString("url", "")
+                apiHandler.openUrl(url)
+            }
+
             "keyboard/input", "input" -> {
                 val text = params.optString("base64_text", "")
                 val clear = params.optBoolean("clear", true)

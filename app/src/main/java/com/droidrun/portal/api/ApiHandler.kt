@@ -484,6 +484,21 @@ class ApiHandler(
         }
     }
 
+    fun openUrl(url: String): ApiResponse {
+        val service = DroidrunAccessibilityService.getInstance()
+            ?: return ApiResponse.Error("Accessibility Service not available")
+
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            service.startActivity(intent)
+            ApiResponse.Success("Opened URL: $url")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error opening URL: $url", e)
+            ApiResponse.Error("Failed to open URL: ${e.message}")
+        }
+    }
+
     fun startApp(packageName: String, activityName: String? = null): ApiResponse {
         val service = DroidrunAccessibilityService.getInstance()
             ?: return ApiResponse.Error("Accessibility Service not available")
